@@ -213,6 +213,7 @@ def test_sparse_dependencies_include_a_correction_baseline_and_reused_identity(r
     result = repo.read_json(f"registrations/results/{identifier}.json")
 
     assert f"entries/{identifier}-v1.json" in dependencies
+    assert f"scores/{identifier}-v1.json" in dependencies
     assert registration_projection.identity_path(result["identity"]) in dependencies
     assert not set(dependencies) & set(sparse_checkout_paths(scope))
 

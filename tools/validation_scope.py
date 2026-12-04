@@ -185,10 +185,11 @@ def sparse_dependency_paths(
 
     The first sparse phase materializes only attested additions and changed
     projections.  Once those bytes are present, a correction can name its
-    immutable predecessor and an appended version's result projection can
-    name the unchanged identity authority that must be read at the validated
-    base.  Resolve only those two closed, canonical dependency classes; every
-    semantic check remains the complete validator's job.
+    immutable predecessor, whose scores it inherits, and an appended version's
+    result projection can name the unchanged identity authority that must be
+    read at the validated base.  Resolve only those closed, canonical
+    dependency classes; every semantic check remains the complete validator's
+    job.
     """
     dependencies: set[str] = set()
     for relative in sorted(scope.entries):
@@ -201,6 +202,18 @@ def sparse_dependency_paths(
         path = based_on.get("path") if isinstance(based_on, dict) else None
         if isinstance(path, str) and ENTRY_PATH_RE.fullmatch(path):
             dependencies.add(path)
+            # A correction inherits its baseline's review and scores, and both
+            # the correction-decision check and score validation read the
+            # baseline's scores file, named as they name it.
+            identifier = entry.get("id")
+            version = based_on.get("version")
+            scores = f"scores/{identifier}-v{version}.json"
+            if (
+                type(version) is int
+                and path == f"entries/{identifier}-v{version}.json"
+                and score_validation.SCORE_PATH_RE.fullmatch(scores)
+            ):
+                dependencies.add(scores)
 
     for relative in sorted(scope.registration_paths):
         if registration_projection.RESULT_PATH_RE.fullmatch(relative) is None:

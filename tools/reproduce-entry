@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Re-run the Comparator check of a Palomar registry entry, at its recorded versions.
+
+    reproduce-entry PALOMAR-2026-08-08-000001[-v1] [--archive] [--dir DIR] [extra `lake comparator` args]
+
+Needs git, elan and, for entries with a `comparator_commit` (schema v3/v4), landrun on PATH;
+newer entries use the toolchain's `lake comparator`, which needs bwrap. (COMPARATOR_LANDRUN and
+COMPARATOR_BWRAP override both.) `--archive` fetches the source and every dependency from the
+PalomarArchive copies instead of upstream.
+
+This is an honest re-check, not Palomar's adversarial one: the entry's lakefile and
+`lake exe cache get` run unsandboxed, so use a throwaway machine for code you do not trust.
+The comparator still builds the Challenge and Solution in its own sandbox. It checks with
+Lean's kernel only; Palomar also ran nanoda (and con-ron), which `--paranoid` adds on v5 entries.
+"""
+import argparse, hashlib, json, os, shutil, subprocess, sys, urllib.error, urllib.request
+from pathlib import Path
+
+DATA = "https://data.palomar-registry.org/"
+fetch = lambda path: urllib.request.urlopen(urllib.request.Request(DATA + path, headers={"User-Agent": "palomar-reproduce-entry"}))
+get = lambda path: json.load(fetch(path))
+def run(*cmd, cwd=None, env=None, check=True):
+    print("+", *cmd, flush=True)
+    return subprocess.run([str(c) for c in cmd], cwd=cwd, env=env, check=check).returncode
+
+p = argparse.ArgumentParser(); p.add_argument("id"); p.add_argument("--dir"); p.add_argument("--archive", action="store_true")
+args, extra = p.parse_known_args()
+eid = args.id
+if eid.count("-") == 4:  # no version given: take the latest
+    v = 1
+    while True:
+        try: fetch(f"entries/{eid}-v{v + 1}.json")
+        except urllib.error.HTTPError: break
+        v += 1
+    eid += f"-v{v}"
+e = get(f"entries/{eid}.json"); src, f, ver = e["source"], e["formalization"], e["verification"]
+work = Path(args.dir or eid).resolve(); repo = work / "source"; work.mkdir(parents=True, exist_ok=True)
+forks = {r["commit"]: r for r in e["preservation"]["repositories"]}
+env = dict(os.environ)
+if args.archive:
+    env["LAKE_PKG_URL_MAP"] = json.dumps({d["name"]: "https://github.com/" + forks[d["revision"]]["fork_repository"] for d in f["project_dependencies"]})
+run("git", "init", "-q", repo)
+if args.archive or run("git", "-C", repo, "fetch", "-q", "--depth=1", "https://github.com/" + src["repository"], src["commit"], check=False):
+    run("git", "-C", repo, "fetch", "-q", "--depth=1", "https://github.com/" + forks[src["commit"]]["fork_repository"], forks[src["commit"]]["ref"])
+run("git", "-C", repo, "checkout", "-q", src["commit"])
+
+recorded = get(ver["evidence_path"] + "mechanical-report.json")["comparator"]["sha256"]
+for path, want in ((f["challenge_path"], ver["challenge_sha256"]), (f["solution_path"], ver["solution_sha256"]), (f["comparator_config_path"], recorded)):
+    if hashlib.sha256((repo / path).read_bytes()).hexdigest() != want: sys.exit(f"FAIL: {path} differs from the recorded sha256 {want}")
+config = json.loads((repo / f["comparator_config_path"]).read_text()) | {"enable_nanoda": False}
+(work / "comparator.json").write_text(json.dumps(config))
+
+project = repo / Path(f["lakefile_path"]).parent  # elan installs the toolchain named in lean-toolchain
+run("lake", "env", "true", cwd=project, env=env)  # fetch dependencies at the manifest's revisions
+if any(pkg["name"] == "mathlib" for pkg in json.loads((project / "lake-manifest.json").read_text())["packages"]):
+    run("lake", "exe", "cache", "get", cwd=project, env=env)
+if "comparator_commit" not in ver:  # the toolchain bundles the comparator, exporter and kernels
+    rc = run("lake", "comparator", "--config", work / "comparator.json", *extra, cwd=project, env=env, check=False)
+else:  # build the recorded comparator and lean4export, as Palomar's workflow did
+    os.environ.get("COMPARATOR_LANDRUN") or shutil.which("landrun") or sys.exit(f"needs landrun: go install github.com/zouuup/landrun/cmd/landrun@{ver['landrun_commit']}")
+    for name, commit in (("lean4export", ver["lean4export_commit"]), ("comparator", ver["comparator_commit"])):
+        if not (work / name).exists(): run("git", "clone", "-q", f"https://github.com/leanprover/{name}", work / name)
+        run("git", "-C", work / name, "checkout", "-q", commit); run("lake", "build", name, cwd=work / name)
+    env["COMPARATOR_LEAN4EXPORT"] = str(work / "lean4export/.lake/build/bin/lean4export")
+    rc = run("lake", "env", work / "comparator/.lake/build/bin/comparator", work / "comparator.json", cwd=project, env=env, check=False)
+print(f"{'PASS' if rc == 0 else 'FAIL'}: {eid}"); sys.exit(rc)

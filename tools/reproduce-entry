@@ -11,7 +11,9 @@ PalomarArchive copies instead of upstream.
 This is an honest re-check, not Palomar's adversarial one: the entry's lakefile and
 `lake exe cache get` run unsandboxed, so use a throwaway machine for code you do not trust.
 The comparator still builds the Challenge and Solution in its own sandbox. It checks with
-Lean's kernel only; Palomar also ran nanoda (and con-ron), which `--paranoid` adds on v5 entries.
+Lean's kernel only; Palomar also ran the independent kernels the entry's `verification.kernels`
+lists (con-ron or con-leche, and nanoda when it accepted). On v5 entries `--paranoid` adds the
+toolchain's bundled kernels.
 """
 import argparse, hashlib, json, os, shutil, subprocess, sys, urllib.error, urllib.request
 from pathlib import Path

@@ -47,6 +47,10 @@ const PUBLIC_PATHS = [
   // or at most five hundred registrations for one repository.
   /^\/registration-identities\/[0-9a-f]{64}\.json$/,
   /^\/repositories\/[a-z0-9_.-]+\/[a-z0-9_.-]+\.json$/,
+  // README badges: one per result, and one per source repository beside that
+  // repository's lookup, in the same lowercase grammar.
+  new RegExp(`^/badges/${IDENTIFIER}\\.svg$`),
+  /^\/badges\/repo\/[a-z0-9_.-]+\/[a-z0-9_.-]+\.svg$/,
   // Browsing: a head naming the years, a document per year naming its days,
   // and a page per day and band of two hundred serials. The grammar is exactly
   // what those documents can name, so a head that named anything else would be
@@ -103,6 +107,7 @@ const STABLE_PATHS = [
   "/recent-renders.json",
 ];
 const STABLE_PREFIXES = [
+  "/badges/",
   "/browse/",
   "/feeds/",
   "/registration-identities/",
@@ -228,7 +233,23 @@ function isHtmlDocument(contentType: string | undefined): boolean {
   return (contentType ?? "").split(";", 1)[0].trim().toLowerCase() === "text/html";
 }
 
-function applyHtmlPolicy(headers: Headers, contentType: string | undefined): void {
+/**
+ * A badge is an SVG the publisher draws, and SVG is a document format: opened
+ * directly rather than through an `<img>`, it could run script. The badges
+ * carry none and reference nothing, so they are served with a policy that
+ * permits nothing, which keeps that true whatever a future badge contains.
+ */
+const BADGE_CSP = "default-src 'none'; frame-ancestors 'none'";
+
+function applyHtmlPolicy(
+  headers: Headers,
+  contentType: string | undefined,
+  pathname = "",
+): void {
+  if (pathname.startsWith("/badges/")) {
+    headers.set("Content-Security-Policy", BADGE_CSP);
+    return;
+  }
   if (!isHtmlDocument(contentType)) return;
   headers.set("Content-Security-Policy", `${RENDER_CSP}; ${RENDER_FRAME_ANCESTORS}`);
 }
@@ -550,7 +571,7 @@ async function serve(request: Request, bucket: R2Bucket, key: string): Promise<R
       // A cache updates its stored headers from a 304 and leaves the rest as
       // they were, so the render policy has to be refreshed too. The type
       // comes from the stored object; this response correctly has no body.
-      applyHtmlPolicy(headers, contentType);
+      applyHtmlPolicy(headers, contentType, new URL(request.url).pathname);
     }
     return new Response(null, { status, headers });
   }
@@ -566,7 +587,11 @@ async function serve(request: Request, bucket: R2Bucket, key: string): Promise<R
   headers.set("X-Content-Type-Options", "nosniff");
   // After the content type is settled, since that is what decides whether this
   // response is a document a policy can apply to.
-  applyHtmlPolicy(headers, headers.get("Content-Type") ?? undefined);
+  applyHtmlPolicy(
+    headers,
+    headers.get("Content-Type") ?? undefined,
+    new URL(request.url).pathname,
+  );
   const range = requestedRange ? contentRange(object) : null;
   if (range !== null) {
     const returnedLength = object.range && "length" in object.range ? object.range.length : undefined;

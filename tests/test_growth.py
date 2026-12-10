@@ -137,10 +137,10 @@ def test_the_delta_does_not_carry_a_row_per_published_object(repo, tmp_path, mon
     # One browse page and the two documents over it, the same three for each of
     # the two codes the record carries, its version index, the recent page, the
     # render hashes of exactly that page, and the three feeds those render
-    # into, plus the repository and exact registration-identity lookups. The
-    # rest of the delta is the record itself, its render and its evidence,
-    # which is the work.
-    assert small["delta rows for pages"] - small["delta rows for postings"] == 17, small
+    # into, plus the repository and exact registration-identity lookups and
+    # the result's and its repository's badges. The rest of the delta is the
+    # record itself, its render and its evidence, which is the work.
+    assert small["delta rows for pages"] - small["delta rows for postings"] == 19, small
     # Query input is private staging input; no static postings are published.
     assert small["delta rows for postings"] == 0, small
 

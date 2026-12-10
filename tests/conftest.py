@@ -498,6 +498,7 @@ class Served:
 
 
 SURFACE_PREFIXES = (
+    "badges/",
     "browse/",
     "subjects/",
     "feeds/",

@@ -91,6 +91,40 @@ describe("public data boundary", () => {
     }
   });
 
+  it("serves README badges at canonical paths with a policy that permits nothing", async () => {
+    const bucket = new FakeBucket();
+    const entry = "/badges/PALOMAR-2026-08-07-383237.svg";
+    const repository = "/badges/repo/owner/repository.svg";
+    bucket.put(`public${entry}`, "<svg/>\n");
+    bucket.put(`public${repository}`, "<svg/>\n");
+    for (const path of [entry, repository]) {
+      const response = await worker.fetch(request(path), env(bucket));
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get("Cache-Control"), path).toBe(PUBLIC_CACHE_CONTROL);
+      expect(response.headers.get("Content-Security-Policy"), path).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+      const revalidated = await worker.fetch(
+        new Request(`https://data.example${path}`, { headers: { "If-None-Match": '"etag"' } }),
+        env(bucket),
+      );
+      expect(revalidated.status, path).toBe(304);
+      expect(revalidated.headers.get("Content-Security-Policy"), path).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+    }
+    for (const path of [
+      "/badges/PALOMAR-2026-08-07-383237-v1.svg",
+      "/badges/PALOMAR-2026-08-07-383237.json",
+      "/badges/repo/Owner/repository.svg",
+      "/badges/repo/owner/repository",
+      "/badges/repo/owner/../repository.svg",
+      "/badges/repo/owner.svg",
+    ]) {
+      expect((await worker.fetch(request(path), env(bucket))).status, path).toBe(404);
+    }
+  });
+
   it("returns 404 for absent public records and serves exact tombstones", async () => {
     const bucket = new FakeBucket();
     const id = "PALOMAR-2026-08-06-000001-v1";

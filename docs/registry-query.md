@@ -3,8 +3,9 @@
 `GET /api/v1/results` on `data.palomar-registry.org` lists current active
 versions, one row per Palomar ID. It accepts `q`, `arxiv`, `msc` (a code
 prefix), `trust=all|high|qualified`, `order=updated|registered`, inclusive
-`from`/`to` dates, exact `id` lookup, and an opaque `cursor`. Filters combine
-before pagination.
+`from`/`to` dates, exact `id` lookup, `repo=owner/name` (the GitHub source
+repository, case-insensitive, matched against the stored digest of its
+lowercased name), and an opaque `cursor`. Filters combine before pagination.
 Text searches title, abstract, authors, theorem names and source repository.
 Words are ANDed, accents folded, and common function words ignored; there is
 no stemming. Words are ASCII alphanumeric, 2–32 characters. Empty text browses; text with no searchable words returns no rows

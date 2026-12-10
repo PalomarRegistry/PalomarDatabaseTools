@@ -5,6 +5,7 @@ export const RESPONSE_BYTES = 512 * 1024;
 export const SUMMARY_BYTES = 16 * 1024;
 export const BODY_BYTES = 256 * 1024;
 export const ID = /^PALOMAR-\d{4}-\d{2}-\d{2}-\d{6}$/;
+const REPOSITORY = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/;
 const encoder = new TextEncoder();
 export const byteLength = (s: string): number => encoder.encode(s).length;
 
@@ -49,7 +50,7 @@ async function digest(value: string): Promise<string> {
 
 export async function queryResults(request: Request, db: D1Database): Promise<Response> {
   const p = new URL(request.url).searchParams;
-  const allowed = new Set(["q", "arxiv", "msc", "trust", "order", "from", "to", "cursor", "id"]);
+  const allowed = new Set(["q", "arxiv", "msc", "trust", "order", "from", "to", "cursor", "id", "repo"]);
   for (const key of p.keys()) if (!allowed.has(key) || p.getAll(key).length !== 1) bad("Unknown or repeated query parameter");
   const id = p.get("id") ?? "";
   if (id && !ID.test(id)) bad("Invalid result identifier");
@@ -70,7 +71,12 @@ export async function queryResults(request: Request, db: D1Database): Promise<Re
   if (!["all", "high", "qualified"].includes(trust)) bad("Invalid dependency filter");
   if (!["updated", "registered"].includes(order)) bad("Invalid order");
   if (from && to && from > to) bad("The date range ends before it begins");
-  const query = await digest(JSON.stringify({ id, terms, arxiv, msc, trust, order, from, to, unsearchable: Boolean(q.trim() && !terms.length) }));
+  // GitHub owner/name, compared case-insensitively. The index stores only the
+  // digest of the lowercased name, which is also what counts projects.
+  const repo = (p.get("repo") ?? "").toLowerCase();
+  if (repo && (repo.length > 200 || !REPOSITORY.test(repo) || repo.split("/").some(part => part === "." || part === ".."))) bad("Invalid source repository");
+  const repository = repo ? await digest(repo) : "";
+  const query = await digest(JSON.stringify({ id, terms, arxiv, msc, trust, order, from, to, unsearchable: Boolean(q.trim() && !terms.length), ...(repo ? { repo } : {}) }));
   const cursor = p.has("cursor") ? decodeCursor(p.get("cursor")!) : null;
   if (cursor && cursor.query !== query) bad("Cursor belongs to a different query");
 
@@ -92,6 +98,7 @@ export async function queryResults(request: Request, db: D1Database): Promise<Re
     bindings.push(JSON.stringify(terms), terms.length);
   }
   if (id) { clauses.push("r.id=?"); bindings.push(id); }
+  if (repository) { clauses.push("r.repository=?"); bindings.push(repository); }
   if (trust !== "all") { clauses.push("r.trust=?"); bindings.push(trust); }
   for (const [kind, value] of [["arxiv", arxiv], ["msc", msc]]) {
     if (!value) continue;

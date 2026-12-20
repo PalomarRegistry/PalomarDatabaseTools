@@ -38,7 +38,28 @@ beforeEach(async () => {
   await db.batch([db.prepare("DELETE FROM query_meta"), db.prepare("DELETE FROM query_generations")]);
 });
 
+async function sha256(value: string): Promise<string> {
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 describe("registry query in the actual D1 runtime", () => {
+  it("filters by source repository, case-insensitively, through cursors", async () => {
+    const mine = await sha256("owner/repository");
+    await operation({ op: "begin" });
+    for (let n = 1; n <= 28; n++) await record(n, undefined, release, true, undefined, n <= 27 ? mine : await sha256("owner/other"));
+    await operation({ op: "finish", results: 28 });
+    const first = await query({ repo: "Owner/Repository" });
+    expect(first.entries).toHaveLength(25);
+    const second = await query({ repo: "Owner/Repository", cursor: first.next });
+    expect(second.entries.map((r: { id: string }) => r.id)).toEqual([id(2), id(1)]);
+    expect((await query({ repo: "owner/other" })).entries.map((r: { id: string }) => r.id)).toEqual([id(28)]);
+    expect((await query({ repo: "owner/missing" })).entries).toEqual([]);
+    await expect(query({ repo: "owner/other", cursor: first.next })).rejects.toMatchObject({ status: 400 });
+    for (const repo of ["owner", "owner/name/extra", "owner/..", "a/" + "b".repeat(200), "owner/na me"]) {
+      await expect(query({ repo })).rejects.toMatchObject({ status: 400 });
+    }
+  }, 60000);
+
   it("filters the whole index, ANDs across chunks, and paginates both ways", async () => {
     await operation({ op: "begin" });
     for (let n = 1; n <= 31; n++) await record(n);

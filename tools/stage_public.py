@@ -12,6 +12,7 @@ import shutil
 from typing import Any
 
 import changed_records
+import build_badges
 import build_registration_lookups
 import patch_surfaces
 import registration_projection
@@ -305,6 +306,7 @@ def _walk(output: pathlib.Path) -> tuple[list[dict], list[dict], list[dict]]:
             immutable.append(row)
         elif relative in STABLE_PATHS or relative.startswith(
             (
+                "badges/",
                 "browse/",
                 "feeds/",
                 "registration-identities/",
@@ -975,6 +977,20 @@ def _stage_incremental(
             for _summary, entry in ready.staging
         ],
     )
+    # After the repository lookups, which say how many results each badge's
+    # repository holds.
+    build_badges.patch(
+        output,
+        prior,
+        [
+            (
+                item.id,
+                str(registrations_by_id[item.id]["source_repository"]),
+                [int(summary["version"]) for summary, _entry in item.active],
+            )
+            for item in ready.touched
+        ],
+    )
     codes = patch_surfaces.patch(
         output, prior, ready.touched, parent_records=int(previous["records"]["count"])
     )
@@ -1066,6 +1082,14 @@ def _stage_full(
         results,
         active_entries,
         [entry for _summary, entry in entries_by_target.values()],
+    )
+    build_badges.build(
+        output,
+        results,
+        {
+            identifier: [int(summary["version"]) for summary in rows]
+            for identifier, rows in by_id.items()
+        },
     )
     # Seeded from every version the database holds and filled from the ones
     # being served, so a page a withdrawal emptied is served empty rather than

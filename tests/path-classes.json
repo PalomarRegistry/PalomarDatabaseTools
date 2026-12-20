@@ -37,6 +37,8 @@
     "/versions/PALOMAR-2026-08-07-383237.json": "stable",
     "/registration-identities/0000000000000000000000000000000000000000000000000000000000000000.json": "stable",
     "/repositories/leanprover-community/mathlib4.json": "stable",
+    "/badges/PALOMAR-2026-08-07-383237.svg": "stable",
+    "/badges/repo/leanprover-community/mathlib4.svg": "stable",
     "/browse/2026-08-07/3676.json": "stable",
     "/browse/2026.json": "stable",
     "/browse/index.json": "stable",

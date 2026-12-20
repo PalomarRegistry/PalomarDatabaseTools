@@ -58,7 +58,7 @@ STABLE_PATHS = (
     "recent-renders.json",
 )
 STABLE_PREFIXES = (
-    "browse/", "feeds/", "registration-identities/", "repositories/", "search/",
+    "badges/", "browse/", "feeds/", "registration-identities/", "repositories/", "search/",
     "subjects/", "tombstones/", "versions/"
 )
 # Written independently and never put in a snapshot staging tree: the manifest
@@ -119,6 +119,8 @@ SERVED_RE = re.compile(
     rf"|versions/PALOMAR-[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}-[0-9]{{6}}\.json"
     rf"|registration-identities/[0-9a-f]{{64}}\.json"
     rf"|repositories/[a-z0-9_.-]+/[a-z0-9_.-]+\.json"
+    rf"|badges/PALOMAR-[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}-[0-9]{{6}}\.svg"
+    rf"|badges/repo/[a-z0-9_.-]+/[a-z0-9_.-]+\.svg"
     rf"|browse/(?:index\.json|{DAY_PAGES})"
     rf"|feeds/{CODE}\.xml"
     rf"|subjects/{CODE}\.json"

@@ -35,7 +35,7 @@ jobs:
           git merge-base --is-ancestor "$DEPLOY_COMMIT" origin/main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22.18.0"
+          node-version: "22.24.0"
           cache: npm
           cache-dependency-path: worker/package-lock.json
       - name: Install the reviewed deployment closure

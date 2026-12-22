@@ -18,6 +18,12 @@ updates:
     directory: /worker
     schedule:
       interval: weekly
+    ignore:
+      # @cloudflare/vitest-pool-workers 0.23.0 does not accept vitest 5 as a
+      # peer. Remove this entry when @cloudflare/vitest-pool-workers supports
+      # vitest 5.
+      - dependency-name: vitest
+        versions: ["5.x"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

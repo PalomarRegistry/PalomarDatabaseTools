@@ -556,6 +556,33 @@ def test_a_manifest_binding_one_schema_does_not_authorize_the_other(repo):
     assert not any("schema-v3.json" in error for error in errors)
 
 
+def test_a_manifest_may_bind_the_optional_nanoda_widening_of_schema_v5(repo):
+    import hashlib
+
+    relative = "schema-v5.json"
+    schema = repo.read_json(relative)
+    required = schema["properties"]["verification"]["properties"]["tool_digests"]["required"]
+    # The contract as first published, before the widening.
+    required.insert(required.index("con-ron"), "nanoda_bin")
+    repo.write_json(relative, schema)
+    repo.commit("schema-v5.json as first published")
+    old = (repo.path / relative).read_bytes()
+    required.remove("nanoda_bin")
+    repo.write_json(relative, schema)
+    new = (repo.path / relative).read_bytes()
+    repo.write_json("migrations/optional-nanoda-v1.json", {
+        "schema_version": 1,
+        "migration": "optional-nanoda-v1",
+        "schema_change": {
+            "path": relative,
+            "old_sha256": hashlib.sha256(old).hexdigest(),
+            "new_sha256": hashlib.sha256(new).hexdigest(),
+            "widened": ["properties/verification/properties/tool_digests/required/nanoda_bin"],
+        },
+    })
+    assert violations(repo) == []
+
+
 def test_a_correction_schema_change_without_a_manifest_remains_forbidden(repo):
     schema = repo.read_json("schema-v4.json")
     schema["properties"]["challenge_render"]["description"] = "rendered under bubblewrap"

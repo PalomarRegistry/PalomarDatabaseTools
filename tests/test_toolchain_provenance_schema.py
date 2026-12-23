@@ -41,7 +41,8 @@ def test_v5_is_v4_with_toolchain_provenance_and_nothing_else():
     assert actual["properties"]["verification"]["properties"]["toolchain_commit"] == {"$ref": "#/$defs/sha"}
     digests = actual["properties"]["verification"]["properties"]["tool_digests"]
     assert digests["additionalProperties"] is False
-    assert digests["required"] == ["lake", "lean", "leanexport", "leanchecker", "nanoda_bin", "con-ron", "bwrap"]
+    assert digests["required"] == ["lake", "lean", "leanexport", "leanchecker", "con-ron", "bwrap"]
+    assert set(digests["properties"]) == {*digests["required"], "nanoda_bin"}
     kernels = actual["properties"]["verification"]["properties"]["kernels"]
     assert kernels["minItems"] == 1 and kernels["items"]["required"] == ["name", "argv"]
 
@@ -202,3 +203,41 @@ def test_a_legacy_record_may_carry_the_renderers_bubblewrap_tag(repo, version):
     malformed = copy.deepcopy(data)
     malformed["challenge_render"]["bwrap_source_tag"] = "0.12.0"
     assert refused(malformed), "the tag must be a release tag"
+
+
+def _without_nanoda(data: dict) -> dict:
+    """The shape a Lean v4.38 or later toolchain produces: it bundles no NanoDa."""
+    verification = data["verification"]
+    verification["tool_digests"].pop("nanoda_bin")
+    verification["kernels"] = [
+        kernel for kernel in verification["kernels"] if kernel["name"] != "nanoda"
+    ]
+    return data
+
+
+def test_a_v5_record_from_a_toolchain_without_nanoda_validates_completely(repo):
+    identifier = repo.next_identifier()
+    data = _without_nanoda(repo.toolchain_provenance(repo.entry_data(identifier, 1)))
+    assert sorted(data["verification"]["tool_digests"]) == [
+        "bwrap", "con-ron", "lake", "lean", "leanchecker", "leanexport",
+    ]
+    assert [kernel["name"] for kernel in data["verification"]["kernels"]] == ["con-ron"]
+    repo.install_entry(data)
+    assert validate.validate(repo.path) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        (lambda digests: digests.update(nanoda_bin="not-a-digest"), "nanoda_bin"),
+        (lambda digests: digests.update(nanoda="7" * 64), "nanoda"),
+        (lambda digests: digests.pop("con-ron"), "con-ron"),
+    ],
+)
+def test_the_tool_digests_stay_strict_without_nanoda(repo, change, field):
+    identifier = repo.next_identifier()
+    data = _without_nanoda(repo.toolchain_provenance(repo.entry_data(identifier, 1)))
+    change(data["verification"]["tool_digests"])
+    repo.install_entry(data)
+    errors = _errors(repo)
+    assert any("tool_digests" in error or field in error for error in errors), errors

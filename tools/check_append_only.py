@@ -116,6 +116,9 @@ SCHEMA_WIDENING_MANIFESTS = (
     # Binds the same widening of schema-v3.json and schema-v4.json at once: a
     # render made after landrun was retired names bubblewrap instead.
     "migrations/render-sandbox-v1.json",
+    # Lean toolchains from v4.38 bundle no NanoDa, so schema-v5.json stops
+    # requiring a `nanoda_bin` digest while still checking one that is present.
+    "migrations/optional-nanoda-v1.json",
 )
 
 # A published file must be an ordinary, non-executable file. A symlink freezes
